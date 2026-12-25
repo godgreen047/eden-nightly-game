@@ -44,6 +44,7 @@ namespace Vulkan {
 struct FramebufferTextureInfo;
 
 class StateTracker;
+class DrawIndirectCountPass;
 
 class AccelerateDMA : public Tegra::Engines::AccelerateDMAInterface {
 public:
@@ -82,6 +83,8 @@ public:
 
     void Draw(bool is_indexed, u32 instance_count) override;
     void DrawIndirect() override;
+    bool DrawMultiIndirectCount(GPUVAddr count, GPUVAddr records, u32 first, u32 end, u32 stride,
+                                u32 topology, bool indexed) override;
     void DrawTexture() override;
     void Clear(u32 layer_count) override;
     void DispatchCompute() override;
@@ -166,14 +169,15 @@ private:
     bool split_attribute_handles{};
 
     void FlushWork();
+    void PruneIndirectSnapshots();
 
-    void UpdateDynamicStates();
+    void UpdateDynamicStates(float depth_range_scale = 1.0f);
 
     void HandleTransformFeedback();
 
     void UpdateViewportsState(Tegra::Engines::Maxwell3D::Regs& regs);
     void UpdateScissorsState(Tegra::Engines::Maxwell3D::Regs& regs);
-    void UpdateDepthBias(Tegra::Engines::Maxwell3D::Regs& regs);
+    void UpdateDepthBias(Tegra::Engines::Maxwell3D::Regs& regs, float depth_range_scale);
     void UpdateBlendConstants(Tegra::Engines::Maxwell3D::Regs& regs);
     void UpdateDepthBounds(Tegra::Engines::Maxwell3D::Regs& regs);
     void UpdateStencilFaces(Tegra::Engines::Maxwell3D::Regs& regs);
@@ -234,7 +238,16 @@ private:
     std::array<VideoCommon::ImageViewId, MAX_IMAGE_VIEWS> image_view_ids;
     boost::container::static_vector<VkSampler, MAX_TEXTURES> sampler_handles;
 
+    struct IndirectSnapshot {
+        StagingBufferRef commands{};
+        StagingBufferRef state{};
+        u64 tick{};
+    };
+    std::unique_ptr<DrawIndirectCountPass> draw_indirect_count_pass;
+    std::vector<std::shared_ptr<IndirectSnapshot>> indirect_snapshots;
+
     u32 draw_counter = 0;
+    float last_depth_range_scale{1.0f};
 };
 
 } // namespace Vulkan
